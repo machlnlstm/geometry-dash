@@ -154,8 +154,14 @@ function restart() {
 
 generate();
 
-(function loop() {
-    update();
+const TPS = 144, STEP = 1000 / TPS;   // оновлень логіки за секунду
+let last = performance.now(), acc = 0;
+
+function loop(now) {
+    acc += Math.min(now - last, 100);
+    last = now;
+    while (acc >= STEP) { update(); acc -= STEP; }
     draw();
     requestAnimationFrame(loop);
-})();
+}
+requestAnimationFrame(loop);
