@@ -1,5 +1,6 @@
 const canvas = document.getElementById("game"), ctx = canvas.getContext("2d");
 const SPEED = 2, GRAVITY = 0.5, JUMP = -12, FINISH = 3000, GROUND = 450, CYAN = "#4ddfff";
+const RESTART_DELAY = 300; // мс після кінця гри, коли тап ще не перезапускає
 const shapes = [
     [60, 120, 180, 120, 60],
     [60, 140, 100, 180, 80],
@@ -9,7 +10,7 @@ const shapes = [
 ];
 const start = { x: 100, y: 390, vy: 0, ground: false, rotation: 0 };
 const p = { ...start, w: 40, h: 40 };
-let camera = 0, over = false, win = false, objects = [];
+let camera = 0, over = false, win = false, endAt = 0, objects = [];
 
 const rnd = n => Math.floor(Math.random() * n);
 
@@ -23,11 +24,10 @@ function generate() {
     while (x < FINISH - 300) {
         const type = rnd(4), h = 60 + rnd(3) * 20;
 
-        if (type === 0) {                       // шип (иноді два)
+        if (type === 0) {                       // шип (іноді два)
             spike(x);
             if (Math.random() < .35) { spike(x + 200); x += 450; }
             else x += 350;
-
         } else if (type === 1) {                // один блок
             block(x, h);
             x += 400;
@@ -49,10 +49,15 @@ function jump() {
 }
 
 addEventListener("keydown", e => {
-    if (e.code === "Space" || e.code === "ArrowUp") jump();
+    if (e.code === "Space" || e.code === "ArrowUp") { e.preventDefault(); jump(); }
     if (e.code === "KeyR") restart();
 });
-canvas.addEventListener("pointerdown", () => (over || win) ? restart() : jump());
+
+canvas.addEventListener("pointerdown", () => {
+    if (over || win) {
+        if (performance.now() - endAt > RESTART_DELAY) restart();
+    } else jump();
+});
 
 // ===== ЛОГІКА =====
 const hit = (a, b) =>
@@ -74,7 +79,7 @@ function update() {
             if (hit(p, { x: o.x + 8, y: 425, w: 24, h: 25 })) over = true;
         } else if (hit(p, o)) {
             if (oldY + p.h <= o.y) { p.y = o.y - p.h; p.vy = 0; p.ground = true; }  // зверху
-            else if (oldX + p.w <= o.x) over = true;                                 // удар в блок
+            else if (oldX + p.w <= o.x) over = true;                                 // удар у блок
         }
     }
 
@@ -84,6 +89,8 @@ function update() {
 
     camera = Math.max(0, p.x - 200);
     if (p.x >= FINISH) win = true;
+
+    if (over || win) endAt = performance.now();
 }
 
 // ===== МАЛЮВАННЯ =====
@@ -129,17 +136,17 @@ function draw() {
     ctx.restore();
 
     ctx.fillStyle = "white";
-    ctx.font = "20px Arial";
-    ctx.fillText("Distance: " + Math.floor(p.x), 20, 35);
+    ctx.font = "20px Arial, sans-serif";
+    ctx.fillText("Відстань: " + Math.floor(p.x), 20, 35);
 
     if (over || win) {
         rect("rgba(0,0,0,.7)", 0, 0, W, H);
         ctx.fillStyle = "white";
         ctx.textAlign = "center";
-        ctx.font = "45px Arial";
-        ctx.fillText(win ? "YOU WIN!" : "GAME OVER", W / 2, 220);
-        ctx.font = "22px Arial";
-        ctx.fillText("R - новий рівень", W / 2, 270);
+        ctx.font = "45px Arial, sans-serif";
+        ctx.fillText(win ? "ПЕРЕМОГА!" : "ГРА ЗАВЕРШЕНА", W / 2, 220);
+        ctx.font = "22px Arial, sans-serif";
+        ctx.fillText("Тап / R — новий рівень", W / 2, 270);
         ctx.textAlign = "left";
     }
 }
@@ -149,16 +156,19 @@ function restart() {
     Object.assign(p, start);
     camera = 0;
     over = win = false;
+    endAt = 0;
     generate();
 }
 
 generate();
 
-const TPS = 144, STEP = 1000 / TPS;   // оновлень логіки за секунду
+// фіксований крок — швидкість гри не залежить від частоти екрана.
+// TPS = кількість оновлень логіки за секунду: більше = швидша гра, менше = повільніша
+const TPS = 144, STEP = 1000 / TPS;
 let last = performance.now(), acc = 0;
 
 function loop(now) {
-    acc += Math.min(now - last, 100);
+    acc += Math.min(now - last, 100);   // обмеження, щоб після паузи вкладки не було «стрибка»
     last = now;
     while (acc >= STEP) { update(); acc -= STEP; }
     draw();
